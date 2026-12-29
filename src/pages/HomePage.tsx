@@ -48,9 +48,9 @@ export function HomePage() {
       : { label: interfaceLocale === 'es' ? 'Continuar' : 'Continue', to: '/play/daily' };
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col">
       <SkyDiorama stage={1} locale={interfaceLocale}>
-        <div className="flex-1 flex flex-col items-center justify-between text-center py-6 space-y-6">
+        <div className="flex-1 min-h-0 flex flex-col items-center justify-evenly text-center py-2 gap-3">
           {/* Quiet Metadata Chips */}
           <div className="flex items-center justify-center gap-2">
             <span className="clay-chip">
@@ -64,28 +64,26 @@ export function HomePage() {
           </div>
 
           {/* Sculptural Protagonist */}
-          <div className="py-2">
-            <WoodenBalloon className="w-36 h-44" />
-          </div>
+          <WoodenBalloon className="w-28 h-32 sm:w-36 sm:h-44 shrink-0" />
 
           {/* Editorial Title */}
-          <div className="space-y-2 max-w-[280px]">
-            <h1 className="text-[2.5rem] leading-[1.02] font-semibold text-[#1D1D1F]">
+          <div className="space-y-1.5 max-w-[280px]">
+            <h1 className="text-3xl sm:text-[2.5rem] leading-[1.04] font-semibold text-[#1D1D1F]">
               {t.home.dailyTitle}
             </h1>
-            <p className="text-sm font-medium text-[#52525B] leading-relaxed">
+            <p className="text-xs sm:text-sm font-medium text-[#52525B] leading-snug">
               {interfaceLocale === 'es'
-                ? 'Diez preguntas. Una palabra por turno. Las respuestas menos comunes te llevan más alto.'
+                ? 'Diez preguntas. Una palabra por turno. Las menos comunes te llevan más alto.'
                 : 'Ten prompts. One word each. Uncommon valid answers carry you higher.'}
             </p>
           </div>
 
           {/* Clean Primary Actions */}
-          <div className="w-full max-w-[280px] space-y-2.5 pt-2">
+          <div className="w-full max-w-[280px] space-y-2">
             <Link
               to={dailyCta.to}
               onClick={() => playWoodClick()}
-              className="clay-btn-primary w-full py-4 text-base"
+              className="clay-btn-primary w-full py-3.5 text-sm sm:text-base"
             >
               {dailyCta.label}
               <ArrowRight className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
@@ -94,7 +92,7 @@ export function HomePage() {
             <Link
               to="/explore"
               onClick={() => playWoodClick()}
-              className="clay-btn-secondary w-full py-3.5 text-sm"
+              className="clay-btn-secondary w-full py-3 text-xs sm:text-sm"
             >
               {interfaceLocale === 'es' ? 'Explorar 16 categorías' : 'Browse 16 categories'}
             </Link>

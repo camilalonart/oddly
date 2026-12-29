@@ -157,7 +157,7 @@ export function PlayPage() {
   const progressPct = Math.min(100, Math.round((answeredCount / challenge.questions.length) * 100));
 
   return (
-    <div className="flex-1 flex flex-col gap-3">
+    <div className="flex-1 min-h-0 flex flex-col gap-2.5">
       {/* Compact Game HUD */}
       <div className="flex items-center justify-between gap-2">
         <Link to="/" className="hud-btn" aria-label={t.common.back}>
@@ -226,16 +226,16 @@ export function PlayPage() {
           </div>
         ) : (
           currentQuestion && (
-            <div className="flex-1 flex flex-col justify-between gap-6 py-4">
+            <div className="flex-1 min-h-0 flex flex-col justify-evenly gap-3 py-1">
               {/* Floating Sculptural Balloon */}
-              <div className="flex justify-center pt-1">
-                <WoodenBalloon className="w-24 h-28" />
+              <div className="flex justify-center">
+                <WoodenBalloon className="w-20 h-24 sm:w-24 sm:h-28 shrink-0" />
               </div>
 
               {/* Question floating directly over the sky — NO card wrapper */}
-              <section className="space-y-6 px-1">
+              <section className="space-y-4 px-1">
                 <h1
-                  className={`text-center text-[1.75rem] sm:text-3xl font-semibold leading-[1.18] tracking-tight transition-colors duration-700 ${
+                  className={`text-center text-2xl sm:text-3xl font-semibold leading-[1.18] tracking-tight transition-colors duration-700 ${
                     isDarkSky
                       ? 'text-[#FAF8F4] drop-shadow-[0_2px_14px_rgba(0,0,0,0.45)]'
                       : 'text-[#1D1D1F] drop-shadow-[0_1px_10px_rgba(255,255,255,0.55)]'

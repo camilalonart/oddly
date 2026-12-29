@@ -37,7 +37,7 @@ export function SkyDiorama({
 
   return (
     <div
-      className="relative flex-1 rounded-[2rem] border border-black/[0.06] shadow-[0_28px_60px_-28px_rgba(24,24,27,0.22)] overflow-hidden transition-all duration-1000 flex flex-col"
+      className="relative flex-1 min-h-0 rounded-[1.75rem] border border-black/[0.06] shadow-[0_28px_60px_-28px_rgba(24,24,27,0.22)] overflow-hidden transition-all duration-1000 flex flex-col"
       style={{ background: current.sky }}
     >
       {/* Minimal atmospheric silhouettes & celestial glow */}
@@ -95,7 +95,7 @@ export function SkyDiorama({
         </span>
       </div>
 
-      <div className="relative z-10 flex-1 flex flex-col justify-center p-5">{children}</div>
+      <div className="relative z-10 flex-1 min-h-0 flex flex-col justify-center p-4 sm:p-5">{children}</div>
     </div>
   );
 }
