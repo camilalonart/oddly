@@ -3,63 +3,142 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
-    --oddly-paper-dot: rgba(92, 75, 62, 0.055);
-  }
-
-  html {
-    font-family: 'Nunito', system-ui, -apple-system, sans-serif;
-    background-color: #f7f1e3;
-    color: #2e251f;
-    -webkit-tap-highlight-color: transparent;
-  }
-
+  html,
   body {
-    min-height: 100vh;
-    background-color: #f7f1e3;
-    background-image:
-      radial-gradient(var(--oddly-paper-dot) 1.25px, transparent 1.25px),
-      radial-gradient(rgba(194, 103, 67, 0.03) 1px, transparent 1px);
-    background-size: 26px 26px, 44px 44px;
-    background-position: 0 0, 13px 13px;
+    height: 100%;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    color: #1d1d1f;
+    background-color: #f4f2ee;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
   }
 
   h1,
   h2,
   h3 {
     font-family: 'Fraunces', Georgia, serif;
+    letter-spacing: -0.025em;
   }
 
   :focus-visible {
-    outline: 3px solid #4f84a3;
+    outline: 2px solid #4e6e58;
     outline-offset: 2px;
   }
 }
 
 @layer components {
+  /* Modern refined tactile surfaces */
   .clay-card {
-    @apply bg-cream-50 border-2 border-cream-300/80 rounded-card shadow-paper;
+    @apply rounded-[1.5rem] bg-white/85 backdrop-blur-xl border border-black/[0.06] relative;
+    box-shadow: 0 18px 44px -22px rgba(24, 24, 27, 0.16), 0 1px 0 rgba(255, 255, 255, 0.9) inset;
   }
 
+  .wood-plaque {
+    @apply rounded-[1.75rem] bg-white/90 backdrop-blur-xl border border-black/[0.07] relative;
+    box-shadow: 0 24px 56px -24px rgba(24, 24, 27, 0.2), 0 1px 0 rgba(255, 255, 255, 0.95) inset;
+  }
+
+  .kraft-tag {
+    @apply rounded-[1.25rem] bg-[#F7F5F0] border border-black/[0.07];
+  }
+
+  /* Sleek modern buttons */
   .clay-btn {
-    @apply inline-flex items-center justify-center gap-2 font-bold rounded-pebble transition-all duration-150 select-none active:translate-y-[2px] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-y-0;
+    @apply inline-flex items-center justify-center gap-2 font-semibold rounded-2xl transition-all duration-150 select-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98];
   }
 
   .clay-btn-primary {
-    @apply clay-btn bg-moss-500 hover:bg-moss-600 text-cream-50 border-2 border-moss-700/30 shadow-clay active:shadow-clay-pressed;
+    @apply clay-btn text-white bg-[#1D1D1F] hover:bg-[#313135];
+    box-shadow: 0 12px 26px -12px rgba(29, 29, 31, 0.55);
   }
 
   .clay-btn-secondary {
-    @apply clay-btn bg-cream-50 hover:bg-cream-200/70 text-clay-800 border-2 border-cream-300 shadow-clay-sm active:shadow-clay-pressed;
+    @apply clay-btn text-[#1D1D1F] bg-white/90 hover:bg-white border border-black/[0.08];
+    box-shadow: 0 6px 18px -10px rgba(24, 24, 27, 0.14);
   }
 
   .clay-btn-accent {
-    @apply clay-btn bg-terracotta-500 hover:bg-terracotta-600 text-cream-50 border-2 border-terracotta-600/40 shadow-clay active:shadow-clay-pressed;
+    @apply clay-btn text-white bg-[#C46B50] hover:bg-[#B25E44];
+    box-shadow: 0 12px 24px -12px rgba(196, 107, 80, 0.55);
+  }
+
+  /* Compact frosted glass HUD icon button */
+  .hud-btn {
+    @apply inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/80 hover:bg-white backdrop-blur-md border border-black/[0.07] text-[#1D1D1F] transition-all duration-150 active:scale-95;
+    box-shadow: 0 6px 18px -10px rgba(24, 24, 27, 0.18);
   }
 
   .clay-chip {
-    @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold tracking-wide border border-cream-300 bg-cream-50 text-clay-700;
+    @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-white/80 backdrop-blur-md border border-black/[0.07] text-[#3A3A3C];
+    box-shadow: 0 4px 12px -8px rgba(24, 24, 27, 0.12);
   }
+
+  .game-tile {
+    @apply rounded-[1.5rem] bg-white/85 hover:bg-white border border-black/[0.06] transition-all duration-200 select-none active:scale-[0.98];
+    box-shadow: 0 12px 30px -18px rgba(24, 24, 27, 0.16);
+  }
+}
+
+/* Smooth cinematic motion */
+@keyframes woodFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes woodBoost {
+  0% {
+    transform: translateY(0px) scale(1);
+  }
+  40% {
+    transform: translateY(-28px) scale(1.06);
+  }
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes starBurst {
+  0% {
+    opacity: 0.9;
+    transform: translate(0, 0) scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0px), var(--ty, -44px)) scale(1.1);
+  }
+}
+
+.animate-wood-float {
+  animation: woodFloat 4.2s ease-in-out infinite;
+}
+
+.animate-wood-boost {
+  animation: woodBoost 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-pop-in {
+  animation: popIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-star-burst {
+  animation: starBurst 0.9s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

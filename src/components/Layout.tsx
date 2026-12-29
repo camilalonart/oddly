@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
-import { Compass, Globe, Sparkles, Trophy, Users, WifiOff } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Compass, Sparkles, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSoundMuted, playWoodClick, setSoundMuted } from '../lib/sound';
 import { LanguageModal } from './LanguageModal';
-import { OddlyMascot } from './OddlyMascot';
 
 export function Layout() {
   const { t, interfaceLocale, setInterfaceLocale, setContentLocale } = useI18n();
+  const location = useLocation();
+  const isPlaying = location.pathname.startsWith('/play/');
+  const [muted, setMuted] = useState(() => isSoundMuted());
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -24,117 +26,107 @@ export function Layout() {
   }, []);
 
   const toggleLocale = () => {
+    playWoodClick();
     const next = interfaceLocale === 'en' ? 'es' : 'en';
     setInterfaceLocale(next);
     setContentLocale(next);
   };
 
+  const toggleSound = () => {
+    const next = !muted;
+    setMuted(next);
+    setSoundMuted(next);
+    if (!next) playWoodClick();
+  };
+
   const navItems = [
     { to: '/', label: t.nav.daily, icon: Sparkles, end: true },
     { to: '/explore', label: t.nav.explore, icon: Compass, end: false },
-    { to: '/friends', label: t.nav.friends, icon: Users, end: false },
-    { to: '/progress', label: t.nav.progress, icon: Trophy, end: false },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-[100dvh] flex justify-center sm:py-6 sm:px-4 bg-[#F4F2EE]">
       <LanguageModal />
 
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b-2 border-cream-300/70 bg-cream-100/90 backdrop-blur-md">
-        <div className="mx-auto max-w-4xl px-4 h-16 flex items-center justify-between gap-3">
-          <NavLink to="/" className="flex items-center gap-2.5 group">
-            <OddlyMascot className="w-9 h-9 transition-transform group-hover:-rotate-3" />
-            <div className="leading-tight">
-              <span className="font-display text-xl font-bold text-clay-900 block">
-                {t.brand.name}
-              </span>
-              <span className="hidden sm:block text-[11px] font-bold text-clay-500 tracking-wide">
-                {t.brand.shortTagline}
-              </span>
-            </div>
+      {/* Sleek modern mobile-first frame */}
+      <div className="w-full max-w-[440px] min-h-[100dvh] sm:min-h-[calc(100dvh-3rem)] sm:rounded-[2.5rem] sm:border sm:border-black/[0.07] sm:shadow-[0_32px_80px_-28px_rgba(24,24,27,0.22)] bg-[#FAF9F6] flex flex-col relative overflow-x-clip">
+        {/* Minimal Top Header (no login clutter) */}
+        <header className="sticky top-0 z-30 px-4 pt-3.5 pb-2.5 flex items-center justify-between gap-2">
+          <NavLink
+            to="/"
+            onClick={() => playWoodClick()}
+            className="font-display text-xl font-semibold tracking-tight text-[#1D1D1F] pl-1"
+          >
+            {t.brand.name}
           </NavLink>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden sm:flex items-center gap-1" aria-label="Main navigation">
-            {navItems.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-pebble text-sm font-bold transition-colors ${
-                    isActive
-                      ? 'bg-moss-100 text-moss-700 border border-moss-300'
-                      : 'text-clay-700 hover:bg-cream-200/70 border border-transparent'
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4" aria-hidden="true" />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <button
-            type="button"
-            onClick={toggleLocale}
-            className="clay-btn-secondary px-3 py-1.5 text-xs uppercase tracking-wider"
-            aria-label={t.nav.settings}
-          >
-            <Globe className="w-3.5 h-3.5 text-skycraft-600" aria-hidden="true" />
-            {interfaceLocale === 'en' ? 'ES' : 'EN'}
-          </button>
-        </div>
-      </header>
-
-      {/* Status Banners */}
-      {!isOnline && (
-        <div
-          className="bg-terracotta-500 text-cream-50 text-xs font-bold px-4 py-2 flex items-center justify-center gap-2"
-          role="status"
-        >
-          <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{t.common.offlineBanner}</span>
-        </div>
-      )}
-      {!isSupabaseConfigured && (
-        <div
-          className="bg-ochre-100 border-b border-ochre-300/60 text-clay-800 text-xs font-bold px-4 py-1.5 text-center"
-          role="status"
-        >
-          {t.common.demoBanner}
-        </div>
-      )}
-
-      {/* Main Content */}
-      <main className="flex-1 mx-auto w-full max-w-4xl px-4 pt-6 pb-28 sm:pb-12">
-        <Outlet />
-      </main>
-
-      {/* Mobile Bottom Navigation */}
-      <nav
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t-2 border-cream-300 bg-cream-50/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
-        aria-label="Mobile navigation"
-      >
-        <div className="grid grid-cols-4 h-16 px-2">
-          {navItems.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-1 rounded-xl mx-1 my-1 text-[11px] font-extrabold transition-colors ${
-                  isActive ? 'text-moss-700 bg-moss-100/80' : 'text-clay-500'
-                }`
-              }
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="hud-btn"
+              aria-label={muted ? 'Unmute sound' : 'Mute sound'}
             >
-              <Icon className="w-5 h-5" aria-hidden="true" />
-              <span className="truncate max-w-full px-1">{label}</span>
-            </NavLink>
-          ))}
-        </div>
-      </nav>
+              {muted ? (
+                <VolumeX className="w-4 h-4 text-[#8E8E93]" strokeWidth={1.7} />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#1D1D1F]" strokeWidth={1.7} />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={toggleLocale}
+              className="hud-btn text-[11px] font-bold tracking-wider"
+              aria-label={t.nav.settings}
+            >
+              {interfaceLocale === 'en' ? 'ES' : 'EN'}
+            </button>
+          </div>
+        </header>
+
+        {!isOnline && (
+          <div
+            className="mx-4 mb-2 rounded-2xl bg-[#C46B50] text-white text-xs font-medium px-3 py-2 flex items-center justify-center gap-2"
+            role="status"
+          >
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.common.offlineBanner}</span>
+          </div>
+        )}
+
+        <main className={`flex-1 px-4 pt-1 flex flex-col ${isPlaying ? 'pb-6' : 'pb-28'}`}>
+          <Outlet />
+        </main>
+
+        {/* Minimal Floating Bottom Dock */}
+        {!isPlaying && (
+          <nav
+            className="fixed sm:sticky bottom-4 left-0 right-0 z-30 flex justify-center px-4 pointer-events-none"
+            aria-label="Game navigation"
+          >
+            <div className="pointer-events-auto w-full max-w-[240px] grid grid-cols-2 gap-1 p-1.5 rounded-full bg-white/85 backdrop-blur-xl border border-black/[0.07] shadow-[0_18px_40px_-16px_rgba(24,24,27,0.28)]">
+              {navItems.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  onClick={() => playWoodClick()}
+                  className={({ isActive }) =>
+                    `flex flex-col items-center justify-center gap-0.5 py-2 rounded-full text-[10px] font-semibold transition-all ${
+                      isActive
+                        ? 'bg-[#1D1D1F] text-white shadow-sm'
+                        : 'text-[#6E6E73] hover:text-[#1D1D1F]'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span className="truncate max-w-full px-1">{label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </nav>
+        )}
+      </div>
     </div>
   );
 }

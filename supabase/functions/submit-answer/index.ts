@@ -142,9 +142,58 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'submission_conflict' }), { status: 409, headers });
   }
 
-  // Return provisional receipt only (never expose rarity or other answers before close)
+  // Compute REAL live rarity among all valid submissions so far for (instance_id, question_id)
+  let groupCount = 0;
+  let validTotal = 0;
+  let points = 0;
+  let tier: 'invalid' | 'common' | 'mid' | 'uncommon' | 'rare' = 'invalid';
+  let isProvisional = true;
+
+  if (validated.normalized) {
+    const [{ count: totalCount }, { count: matchCount }] = await Promise.all([
+      admin
+        .from('submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('instance_id', instanceId)
+        .eq('question_id', questionId)
+        .neq('normalized_word', ''),
+      admin
+        .from('submissions')
+        .select('id', { count: 'exact', head: true })
+        .eq('instance_id', instanceId)
+        .eq('question_id', questionId)
+        .eq('normalized_word', validated.normalized),
+    ]);
+
+    validTotal = Math.max(1, totalCount ?? 1);
+    groupCount = Math.max(1, matchCount ?? 1);
+    isProvisional = validTotal < 5;
+
+    if (validTotal === 1) {
+      points = 50;
+      tier = 'mid';
+    } else {
+      const rarityRatio = Math.log(validTotal / groupCount) / Math.log(validTotal);
+      const rawPoints = Math.round(20 + 80 * rarityRatio);
+      points = isProvisional
+        ? Math.min(rawPoints, 60)
+        : Math.max(20, Math.min(100, rawPoints));
+      const share = groupCount / validTotal;
+      tier = share <= 0.08 ? 'rare' : share <= 0.2 ? 'uncommon' : share <= 0.45 ? 'mid' : 'common';
+    }
+  }
+
   return new Response(
-    JSON.stringify({ accepted_for_scoring: true, questionId }),
+    JSON.stringify({
+      accepted_for_scoring: true,
+      questionId,
+      isValid: Boolean(validated.normalized),
+      groupCount,
+      validTotal,
+      points,
+      tier,
+      isProvisional,
+    }),
     { status: 200, headers }
   );
 });

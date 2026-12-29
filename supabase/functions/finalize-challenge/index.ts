@@ -68,22 +68,50 @@ Deno.serve(async (req) => {
       .select('locale, accepted_concepts, exclusions')
       .eq('question_id', questionId);
 
-    const ruleMap = new Map<string, Record<string, string>>();
+    const ruleMap = new Map<string, { accepted: Record<string, string>; exclusions: Set<string> }>();
     for (const r of rules ?? []) {
-      ruleMap.set(r.locale, r.accepted_concepts as Record<string, string>);
+      const exclList = Array.isArray(r.exclusions) ? (r.exclusions as string[]) : [];
+      ruleMap.set(r.locale, {
+        accepted: r.accepted_concepts as Record<string, string>,
+        exclusions: new Set(exclList.map((w) => String(w).toLowerCase())),
+      });
     }
 
     // Count valid concept groups within this question + challenge
     const groupCounts = new Map<string, number>();
+    const unknownCounts = new Map<string, { locale: string; word: string; count: number }>();
     const evaluated = rows.map((sub) => {
-      const concepts = ruleMap.get(sub.content_locale) ?? {};
-      const conceptId = sub.normalized_word ? concepts[sub.normalized_word] ?? null : null;
-      const isValid = Boolean(conceptId);
+      const rule = ruleMap.get(sub.content_locale);
+      const conceptId = sub.normalized_word ? rule?.accepted[sub.normalized_word] ?? null : null;
+      const isExcluded = sub.normalized_word ? Boolean(rule?.exclusions.has(sub.normalized_word)) : true;
+      const isValid = Boolean(conceptId) && !isExcluded;
+
       if (isValid && conceptId) {
         groupCounts.set(conceptId, (groupCounts.get(conceptId) ?? 0) + 1);
+      } else if (sub.normalized_word && !isExcluded) {
+        // Queue unknown real words for zero-cost human editorial batch review (no AI)
+        const key = `${sub.content_locale}:${sub.normalized_word}`;
+        const prev = unknownCounts.get(key);
+        unknownCounts.set(key, {
+          locale: sub.content_locale,
+          word: sub.normalized_word,
+          count: (prev?.count ?? 0) + 1,
+        });
       }
       return { sub, conceptId, isValid };
     });
+
+    if (unknownCounts.size > 0) {
+      const queueRows = Array.from(unknownCounts.values()).map((u) => ({
+        instance_id: instanceId,
+        question_id: questionId,
+        locale: u.locale,
+        normalized_word: u.word,
+        occurrence_count: u.count,
+        resolution: 'pending',
+      }));
+      await admin.schema('private').from('editorial_review_queue').insert(queueRows);
+    }
 
     const validTotal = Array.from(groupCounts.values()).reduce((a, b) => a + b, 0);
     totalValidCount += validTotal;

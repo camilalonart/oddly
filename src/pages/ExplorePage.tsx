@@ -1,154 +1,175 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Compass, TreePine } from 'lucide-react';
-import { CATEGORIES } from '../data/taxonomy';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
+  Briefcase,
+  ChevronRight,
+  Clapperboard,
+  Compass,
+  Feather,
+  FlaskConical,
+  Gamepad2,
+  Globe2,
+  Landmark,
+  Music,
+  Palette,
+  Sigma,
+  Sparkles,
+  Trees,
+  Trophy,
+  Utensils,
+  type LucideIcon,
+} from 'lucide-react';
+import { CATEGORIES, getCategoryBySlug } from '../data/taxonomy';
 import { useI18n } from '../i18n/I18nContext';
-import { listChallenges } from '../services/gameService';
+import { playWoodClick } from '../lib/sound';
+
+const CATEGORY_ICON: Record<string, LucideIcon> = {
+  music: Music,
+  geography: Globe2,
+  'science-technology': FlaskConical,
+  sports: Trophy,
+  'movies-tv': Clapperboard,
+  'animals-nature': Trees,
+  'food-drink': Utensils,
+  'art-culture': Palette,
+  'video-games': Gamepad2,
+  'history-world': Landmark,
+  'travel-places': Compass,
+  'pop-culture-lifestyle': Sparkles,
+  'mathematics-logic': Sigma,
+  'business-economics': Briefcase,
+  'language-words': BookOpen,
+  'mythology-folklore': Feather,
+};
+
+const ICON_TONE: Record<string, string> = {
+  moss: 'bg-[#E9F0EB] text-[#3F5E48]',
+  skycraft: 'bg-[#E9F0F5] text-[#3B5972]',
+  ochre: 'bg-[#F5EFE0] text-[#8F6B28]',
+  terracotta: 'bg-[#F6EAE5] text-[#9E5039]',
+  violetcraft: 'bg-[#EFEBF4] text-[#5D4C78]',
+};
 
 export function ExplorePage() {
-  const { t, interfaceLocale, contentLocale } = useI18n();
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const { interfaceLocale } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(searchParams.get('cat'));
 
-  const allChallenges = listChallenges().filter((c) => c.type !== 'daily_general');
-  const filtered =
-    selectedCategory === 'all'
-      ? allChallenges
-      : allChallenges.filter((c) => c.categorySlug === selectedCategory);
+  useEffect(() => {
+    setSelectedSlug(searchParams.get('cat'));
+  }, [searchParams]);
 
-  const dailies = filtered.filter(
-    (c) => c.type === 'daily_category' || c.type === 'daily_subcategory'
-  );
-  const curated = filtered.filter((c) => c.type === 'explore');
+  const activeCategory = selectedSlug ? getCategoryBySlug(selectedSlug) : undefined;
 
-  return (
-    <div className="space-y-6">
-      <header className="space-y-1.5">
-        <div className="flex items-center gap-2 text-moss-600">
-          <Compass className="w-5 h-5" aria-hidden="true" />
-          <span className="text-xs font-extrabold uppercase tracking-wider">{t.nav.explore}</span>
-        </div>
-        <h1 className="text-3xl font-bold text-clay-900">{t.explore.title}</h1>
-        <p className="text-sm font-semibold text-clay-600 max-w-2xl">{t.explore.subtitle}</p>
-      </header>
+  const openCategory = (slug: string) => {
+    playWoodClick();
+    setSelectedSlug(slug);
+    setSearchParams({ cat: slug });
+  };
 
-      {/* Trees Subcategory Spotlight */}
-      <Link
-        to="/play/daily-trees"
-        className="clay-card p-5 bg-gradient-to-r from-moss-100/80 to-cream-50 flex items-center gap-4 hover:-translate-y-0.5 transition-transform"
-      >
-        <div className="w-12 h-12 rounded-pebble bg-moss-500 text-cream-50 flex items-center justify-center shrink-0 shadow-clay-sm">
-          <TreePine className="w-6 h-6" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-bold text-clay-900">{t.explore.treesSpotlightTitle}</h2>
-          <p className="text-xs sm:text-sm font-medium text-clay-700 mt-0.5">
-            {t.explore.treesSpotlightDesc}
-          </p>
-        </div>
-        <ArrowRight className="w-5 h-5 text-moss-700 shrink-0" aria-hidden="true" />
-      </Link>
+  const clearCategory = () => {
+    playWoodClick();
+    setSelectedSlug(null);
+    setSearchParams({});
+  };
 
-      {/* 16 Main Categories Filter */}
-      <div className="flex gap-2 overflow-x-auto pb-2 -mx-4 px-4" role="tablist" aria-label="Categories">
+  if (activeCategory) {
+    const Icon = CATEGORY_ICON[activeCategory.slug] ?? Compass;
+    return (
+      <div className="space-y-4 animate-pop-in">
         <button
           type="button"
-          role="tab"
-          aria-selected={selectedCategory === 'all'}
-          onClick={() => setSelectedCategory('all')}
-          className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold border-2 transition-colors ${
-            selectedCategory === 'all'
-              ? 'bg-moss-500 text-cream-50 border-moss-700/30'
-              : 'bg-cream-50 text-clay-700 border-cream-300 hover:bg-cream-200/70'
-          }`}
+          onClick={clearCategory}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6E6E73] hover:text-[#1D1D1F] py-1"
         >
-          {t.explore.allCategories} ({CATEGORIES.length})
+          <ArrowLeft className="w-4 h-4" strokeWidth={1.8} />
+          {interfaceLocale === 'es' ? 'Categorías' : 'Categories'}
         </button>
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            role="tab"
-            aria-selected={selectedCategory === cat.slug}
-            onClick={() => setSelectedCategory(cat.slug)}
-            className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-extrabold border-2 transition-colors ${
-              selectedCategory === cat.slug
-                ? 'bg-moss-500 text-cream-50 border-moss-700/30'
-                : 'bg-cream-50 text-clay-700 border-cream-300 hover:bg-cream-200/70'
-            }`}
+
+        <section className="clay-card p-6 space-y-4">
+          <div className="flex items-center gap-3.5">
+            <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${ICON_TONE[activeCategory.accent]}`}>
+              <Icon className="w-5 h-5" strokeWidth={1.7} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-semibold text-[#1D1D1F]">
+                {activeCategory.name[interfaceLocale]}
+              </h1>
+              <p className="text-xs font-medium text-[#6E6E73]">
+                {activeCategory.subcategories.length}{' '}
+                {interfaceLocale === 'es' ? 'subcategorías' : 'subcategories'}
+              </p>
+            </div>
+          </div>
+
+          <Link
+            to={`/play/cat-${activeCategory.slug}`}
+            onClick={() => playWoodClick()}
+            className="clay-btn-primary w-full py-3.5 text-sm"
           >
-            {cat.name[interfaceLocale]}
-          </button>
-        ))}
+            {interfaceLocale === 'es' ? 'Jugar categoría completa' : 'Play full category'}
+            <ArrowUpRight className="w-4 h-4" strokeWidth={2} />
+          </Link>
+        </section>
+
+        <div className="divide-y divide-black/[0.06] rounded-[1.5rem] bg-white/85 border border-black/[0.06] overflow-hidden shadow-[0_14px_34px_-22px_rgba(24,24,27,0.16)]">
+          {activeCategory.subcategories.map((sub) => (
+            <Link
+              key={sub.id}
+              to={`/play/cat-${activeCategory.slug}--${sub.slug}`}
+              onClick={() => playWoodClick()}
+              className="flex items-center justify-between px-4 py-3.5 text-sm font-medium text-[#1D1D1F] hover:bg-black/[0.02] transition-colors"
+            >
+              <span>{sub.name[interfaceLocale]}</span>
+              <ChevronRight className="w-4 h-4 text-[#AEAEB2]" strokeWidth={1.8} />
+            </Link>
+          ))}
+        </div>
       </div>
+    );
+  }
 
-      {filtered.length === 0 ? (
-        <div className="clay-card p-8 text-center text-sm font-semibold text-clay-500">
-          {t.explore.emptyState}
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {dailies.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-xl font-bold text-clay-900">{t.explore.dailySection}</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {dailies.map((ch) => (
-                  <Link
-                    key={ch.instanceId}
-                    to={`/play/${ch.instanceId}`}
-                    className="clay-card p-5 hover:-translate-y-0.5 transition-transform flex flex-col justify-between gap-3"
-                  >
-                    <div>
-                      <h3 className="text-lg font-bold text-clay-900">
-                        {ch.title[contentLocale]}
-                      </h3>
-                      <p className="text-sm font-medium text-clay-600 mt-1">
-                        {ch.description[contentLocale]}
-                      </p>
-                    </div>
-                    <span className="text-xs font-extrabold text-moss-700 inline-flex items-center gap-1">
-                      {t.explore.startChallenge}
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+  return (
+    <div className="space-y-4">
+      <header className="px-1 pt-1">
+        <h1 className="text-3xl font-semibold text-[#1D1D1F]">
+          {interfaceLocale === 'es' ? 'Categorías' : 'Categories'}
+        </h1>
+        <p className="text-xs font-medium text-[#6E6E73] mt-1">
+          {interfaceLocale === 'es'
+            ? '16 temas · 300 preguntas bilingües cada uno'
+            : '16 topics · 300 bilingual prompts each'}
+        </p>
+      </header>
 
-          {curated.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-xl font-bold text-clay-900">{t.explore.curatedSection}</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {curated.map((ch) => (
-                  <Link
-                    key={ch.instanceId}
-                    to={`/play/${ch.instanceId}`}
-                    className="clay-card p-5 hover:-translate-y-0.5 transition-transform flex flex-col justify-between gap-3"
-                  >
-                    <div>
-                      <h3 className="text-lg font-bold text-clay-900">
-                        {ch.title[contentLocale]}
-                      </h3>
-                      <p className="text-sm font-medium text-clay-600 mt-1">
-                        {ch.description[contentLocale]}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between text-xs font-extrabold">
-                      <span className="text-clay-500">
-                        {t.common.questionsCount(ch.questionCount)}
-                      </span>
-                      <span className="text-skycraft-600 inline-flex items-center gap-1">
-                        {t.explore.startChallenge}
-                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </Link>
-                ))}
+      <div className="grid grid-cols-2 gap-3">
+        {CATEGORIES.map((cat) => {
+          const Icon = CATEGORY_ICON[cat.slug] ?? Compass;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => openCategory(cat.slug)}
+              className="game-tile p-4 text-left flex flex-col justify-between gap-4 min-h-[118px]"
+            >
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${ICON_TONE[cat.accent]}`}>
+                <Icon className="w-5 h-5" strokeWidth={1.7} />
               </div>
-            </section>
-          )}
-        </div>
-      )}
+              <div>
+                <span className="font-semibold text-[13px] text-[#1D1D1F] leading-snug block">
+                  {cat.name[interfaceLocale]}
+                </span>
+                <span className="text-[11px] font-medium text-[#8E8E93] mt-0.5 block">
+                  {cat.subcategories.length} {interfaceLocale === 'es' ? 'temas' : 'topics'}
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

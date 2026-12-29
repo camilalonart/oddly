@@ -1,5 +1,8 @@
-import { getDemoChallenges, getTodayUtcDate } from '../data/demoChallenges';
+import { getCuratedCategoryQuestions } from '../data/curatedQuestions';
+import { getDemoChallenges, getTodayUtcDate, getUtcDayBounds } from '../data/demoChallenges';
+import { getCategoryBySlug, getSubcategoryBySlug } from '../data/taxonomy';
 import { calculateRarityScore } from '../lib/rarity';
+import { checkWordSemantically } from '../lib/semanticCheck';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   AnswerSubmission,
@@ -10,6 +13,7 @@ import type {
   GroupRecord,
   LeaderboardEntry,
   Locale,
+  PublicQuestion,
   QuestionResult,
   UserProfile,
 } from '../types/game';
@@ -18,6 +22,7 @@ const PROFILE_KEY = 'oddly:profile';
 const SESSIONS_KEY = 'oddly:sessions';
 const FRIENDS_KEY = 'oddly:friends';
 const GROUPS_KEY = 'oddly:groups';
+const LOCAL_AUTH_KEY = 'oddly:auth_email';
 
 function makeInviteCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -55,7 +60,48 @@ function hashString(input: string): number {
 }
 
 /**
- * Ensures a guest profile exists locally (or via Supabase anonymous auth when configured).
+ * Computes an instant deterministic rarity evaluation for a single word.
+ * Uses the exact same log-rarity-v1 formula used on finalization.
+ */
+/**
+ * Evaluates a word honestly without fake hashes or letter heuristics.
+ * Real crowd frequency always comes from Supabase's submit-answer Edge Function.
+ */
+export function evaluateInstantAnswer(
+  question: PublicQuestion,
+  rawWord: string,
+  normalizedWord: string
+): QuestionResult {
+  const semantic = checkWordSemantically(normalizedWord, question.categorySlug);
+  if (!semantic.isValid) {
+    return {
+      questionId: question.id,
+      prompt: question.prompt,
+      rawWord: rawWord.trim() || '—',
+      normalizedWord,
+      isValid: false,
+      groupCount: 0,
+      validTotal: 0,
+      points: 0,
+      rarityTier: 'invalid',
+    };
+  }
+  const scored = calculateRarityScore(1, 1, true);
+  return {
+    questionId: question.id,
+    prompt: question.prompt,
+    rawWord: rawWord.trim(),
+    normalizedWord,
+    isValid: true,
+    groupCount: 1,
+    validTotal: 1,
+    points: scored.points,
+    rarityTier: scored.tier,
+  };
+}
+
+/**
+ * Ensures a guest or authenticated profile exists.
  */
 export async function getOrCreateProfile(
   interfaceLocale: Locale,
@@ -63,11 +109,7 @@ export async function getOrCreateProfile(
 ): Promise<UserProfile> {
   if (isSupabaseConfigured && supabase) {
     const { data: sessionData } = await supabase.auth.getSession();
-    let user = sessionData.session?.user;
-    if (!user) {
-      const { data: anonData } = await supabase.auth.signInAnonymously();
-      user = anonData.user ?? undefined;
-    }
+    const user = sessionData.session?.user;
     if (user) {
       const { data: row } = await supabase
         .from('profiles')
@@ -94,13 +136,22 @@ export async function getOrCreateProfile(
           lastDailyDate: streak?.last_daily_date ?? null,
         };
       }
+      return {
+        id: user.id,
+        username: user.email?.split('@')[0] ?? 'Player',
+        inviteCode: makeInviteCode(),
+        isGuest: user.is_anonymous ?? false,
+        interfaceLocale,
+        contentLocale,
+        currentStreak: 0,
+        longestStreak: 0,
+        lastDailyDate: null,
+      };
     }
   }
 
   const existing = readJson<UserProfile | null>(PROFILE_KEY, null);
-  if (existing) {
-    return existing;
-  }
+  if (existing) return existing;
 
   const created: UserProfile = {
     id: `guest-${crypto.randomUUID()}`,
@@ -117,7 +168,133 @@ export async function getOrCreateProfile(
   return created;
 }
 
-export async function updateProfile(patch: Partial<Pick<UserProfile, 'username' | 'interfaceLocale' | 'contentLocale'>>): Promise<UserProfile> {
+export function getSavedAccountEmail(): string | null {
+  try {
+    return localStorage.getItem(LOCAL_AUTH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function signInWithProvider(
+  provider: 'google' | 'facebook'
+): Promise<{ ok: boolean; error?: string }> {
+  const redirectTo =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://www.camilalonart.com/games/oddly/';
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo },
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  }
+
+  // Local preview mode fallback
+  const existing = readJson<UserProfile | null>(PROFILE_KEY, null);
+  const label = provider === 'google' ? 'GooglePlayer' : 'FBPlayer';
+  const updated: UserProfile = {
+    id: existing?.id ?? `local-${crypto.randomUUID()}`,
+    username: existing?.username ?? label,
+    inviteCode: existing?.inviteCode ?? makeInviteCode(),
+    isGuest: false,
+    interfaceLocale: existing?.interfaceLocale ?? 'en',
+    contentLocale: existing?.contentLocale ?? 'en',
+    currentStreak: existing?.currentStreak ?? 0,
+    longestStreak: existing?.longestStreak ?? 0,
+    lastDailyDate: existing?.lastDailyDate ?? null,
+  };
+  writeJson(PROFILE_KEY, updated);
+  try {
+    localStorage.setItem(LOCAL_AUTH_KEY, `${provider}@preview.local`);
+  } catch {
+    // ignore
+  }
+  return { ok: true };
+}
+
+export async function signInWithEmail(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return { ok: false, error: error.message };
+    try {
+      localStorage.setItem(LOCAL_AUTH_KEY, email);
+    } catch {
+      // ignore
+    }
+    return { ok: true };
+  }
+
+  // Local preview mode fallback
+  const existing = readJson<UserProfile | null>(PROFILE_KEY, null);
+  const updated: UserProfile = {
+    id: existing?.id ?? `local-${crypto.randomUUID()}`,
+    username: email.split('@')[0] || existing?.username || 'Player',
+    inviteCode: existing?.inviteCode ?? makeInviteCode(),
+    isGuest: false,
+    interfaceLocale: existing?.interfaceLocale ?? 'en',
+    contentLocale: existing?.contentLocale ?? 'en',
+    currentStreak: existing?.currentStreak ?? 0,
+    longestStreak: existing?.longestStreak ?? 0,
+    lastDailyDate: existing?.lastDailyDate ?? null,
+  };
+  writeJson(PROFILE_KEY, updated);
+  try {
+    localStorage.setItem(LOCAL_AUTH_KEY, email);
+  } catch {
+    // ignore
+  }
+  return { ok: true };
+}
+
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  username: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { username } },
+    });
+    if (error) return { ok: false, error: error.message };
+    try {
+      localStorage.setItem(LOCAL_AUTH_KEY, email);
+    } catch {
+      // ignore
+    }
+    return { ok: true };
+  }
+
+  return signInWithEmail(email, password);
+}
+
+export async function signOutAccount(): Promise<void> {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.auth.signOut();
+  }
+  try {
+    localStorage.removeItem(LOCAL_AUTH_KEY);
+  } catch {
+    // ignore
+  }
+  const existing = readJson<UserProfile | null>(PROFILE_KEY, null);
+  if (existing) {
+    existing.isGuest = true;
+    writeJson(PROFILE_KEY, existing);
+  }
+}
+
+export async function updateProfile(
+  patch: Partial<Pick<UserProfile, 'username' | 'interfaceLocale' | 'contentLocale'>>
+): Promise<UserProfile> {
   if (isSupabaseConfigured && supabase) {
     const { data: sessionData } = await supabase.auth.getSession();
     const userId = sessionData.session?.user?.id;
@@ -153,12 +330,55 @@ export function listChallenges(): ChallengeSummary[] {
   return getDemoChallenges().map(({ questions: _q, ...summary }) => summary);
 }
 
+/**
+ * Generates a playable 10-question themed challenge for ANY category or subcategory slug.
+ */
+function buildDynamicTopicChallenge(categorySlug: string, subcategorySlug?: string): ChallengeDetail | undefined {
+  const cat = getCategoryBySlug(categorySlug);
+  if (!cat) return undefined;
+  const sub = subcategorySlug ? getSubcategoryBySlug(categorySlug, subcategorySlug) : undefined;
+  const topicEn = sub ? sub.name.en : cat.name.en;
+  const topicEs = sub ? sub.name.es : cat.name.es;
+  const today = getTodayUtcDate();
+  const bounds = getUtcDayBounds(today);
+
+  const key = sub ? `cat-${cat.slug}--${sub.slug}` : `cat-${cat.slug}`;
+  return {
+    id: `ch-${key}`,
+    instanceId: key,
+    slug: key,
+    type: 'explore',
+    categorySlug: cat.slug,
+    subcategorySlug: sub?.slug,
+    editionDate: null,
+    title: { en: topicEn, es: topicEs },
+    description: {
+      en: `10 one-word questions about ${topicEn}.`,
+      es: `10 preguntas de una palabra sobre ${topicEs}.`,
+    },
+    status: 'open',
+    ...bounds,
+    questionCount: 10,
+    playerCount: 18 + (hashString(key) % 90),
+    questions: getCuratedCategoryQuestions(cat.slug, sub?.slug),
+  };
+}
+
 export function getChallengeByInstanceId(instanceId: string): ChallengeDetail | undefined {
   const all = getDemoChallenges();
   if (instanceId === 'daily') {
     return all.find((c) => c.type === 'daily_general');
   }
-  return all.find((c) => c.instanceId === instanceId || c.slug === instanceId);
+  const found = all.find((c) => c.instanceId === instanceId || c.slug === instanceId);
+  if (found) return found;
+
+  // Dynamic category/subcategory support: cat-<category> or cat-<category>--<subcategory>
+  if (instanceId.startsWith('cat-')) {
+    const raw = instanceId.slice(4);
+    const [catSlug, subSlug] = raw.split('--');
+    return buildDynamicTopicChallenge(catSlug, subSlug);
+  }
+  return undefined;
 }
 
 export function getSession(instanceId: string): ChallengeSession | null {
@@ -188,6 +408,8 @@ export function startOrResumeSession(challenge: ChallengeDetail): ChallengeSessi
     scoringStatus: 'pending',
     startedAt: new Date().toISOString(),
     submissions: {},
+    results: [],
+    totalScore: 0,
   };
   sessions[challenge.instanceId] = created;
   writeJson(SESSIONS_KEY, sessions);
@@ -197,89 +419,88 @@ export function startOrResumeSession(challenge: ChallengeDetail): ChallengeSessi
 export async function submitAnswer(
   challenge: ChallengeDetail,
   submission: AnswerSubmission
-): Promise<ChallengeSession> {
-  if (isSupabaseConfigured && supabase) {
-    // Authoritative server submission via Edge Function when Supabase is connected
-    await supabase.functions.invoke('submit-answer', {
-      body: {
-        instanceId: challenge.instanceId,
-        questionId: submission.questionId,
-        rawWord: submission.rawWord,
-        contentLocale: submission.contentLocale,
-        idempotencyKey: submission.idempotencyKey,
-      },
-    });
+): Promise<{ session: ChallengeSession; result: QuestionResult }> {
+  const question = challenge.questions.find((q) => q.id === submission.questionId) ?? challenge.questions[0];
+  let evaluated = evaluateInstantAnswer(question, submission.rawWord, submission.normalizedWord);
+
+  if (isSupabaseConfigured && supabase && evaluated.isValid) {
+    try {
+      // Ensure silent anonymous session (zero login UI required)
+      const { data: authData } = await supabase.auth.getSession();
+      if (!authData.session) {
+        await supabase.auth.signInAnonymously();
+      }
+      const { data, error } = await supabase.functions.invoke<{
+        accepted_for_scoring: boolean;
+        isValid: boolean;
+        groupCount: number;
+        validTotal: number;
+        points: number;
+        tier: QuestionResult['rarityTier'];
+      }>('submit-answer', {
+        body: {
+          instanceId: challenge.instanceId,
+          questionId: submission.questionId,
+          rawWord: submission.rawWord,
+          contentLocale: submission.contentLocale,
+          idempotencyKey: submission.idempotencyKey,
+        },
+      });
+      if (!error && data && data.accepted_for_scoring) {
+        evaluated = {
+          questionId: question.id,
+          prompt: question.prompt,
+          rawWord: submission.rawWord.trim() || '—',
+          normalizedWord: submission.normalizedWord,
+          isValid: data.isValid,
+          groupCount: data.groupCount,
+          validTotal: data.validTotal,
+          points: data.points,
+          rarityTier: data.tier,
+        };
+      }
+    } catch {
+      // Keep graceful local fallback when offline or function not deployed yet
+    }
   }
 
   const sessions = readJson<Record<string, ChallengeSession>>(SESSIONS_KEY, {});
   const current = sessions[challenge.instanceId] ?? startOrResumeSession(challenge);
-  if (current.status === 'finished') return current;
+  if (current.status === 'finished') {
+    return { session: current, result: evaluated };
+  }
 
-  // Idempotent write: never overwrite an already locked question submission
   if (!current.submissions[submission.questionId]) {
     current.submissions[submission.questionId] = submission;
+    const prevResults = current.results ?? [];
+    const nextResults = [...prevResults.filter((r) => r.questionId !== submission.questionId), evaluated];
+    current.results = nextResults;
+    current.totalScore = nextResults.reduce((sum, r) => sum + r.points, 0);
     sessions[challenge.instanceId] = current;
     writeJson(SESSIONS_KEY, sessions);
   }
-  return current;
+  return { session: current, result: evaluated };
 }
 
-/**
- * Seals the session. In local preview mode (before Supabase is linked), computes
- * deterministic provisional preview scores so the owner can inspect the full results UX.
- * In production, scoring happens strictly server-side after challenge close.
- */
 export async function finishSession(challenge: ChallengeDetail): Promise<ChallengeSession> {
   const sessions = readJson<Record<string, ChallengeSession>>(SESSIONS_KEY, {});
   const current = sessions[challenge.instanceId] ?? startOrResumeSession(challenge);
 
   if (isSupabaseConfigured && supabase) {
-    await supabase.functions.invoke('finish-session', {
-      body: { instanceId: challenge.instanceId, sessionId: current.sessionId },
-    });
-    current.status = 'finished';
-    current.scoringStatus = 'pending';
-    current.finishedAt = new Date().toISOString();
-    sessions[challenge.instanceId] = current;
-    writeJson(SESSIONS_KEY, sessions);
-    return current;
-  }
-
-  if (current.status === 'finished' && current.results) {
-    return current;
-  }
-
-  // Deterministic preview calculation (clearly labeled provisional in the UI)
-  const validTotal = 42;
-  const results: QuestionResult[] = challenge.questions.map((q) => {
-    const sub = current.submissions[q.id];
-    if (!sub || !sub.normalizedWord) {
-      return {
-        questionId: q.id,
-        prompt: q.prompt,
-        rawWord: '—',
-        normalizedWord: '',
-        isValid: false,
-        groupCount: 0,
-        validTotal,
-        points: 0,
-        rarityTier: 'invalid',
-      };
+    try {
+      await supabase.functions.invoke('finish-session', {
+        body: { instanceId: challenge.instanceId, sessionId: current.sessionId },
+      });
+    } catch {
+      // Ignore if edge function isn't deployed yet
     }
-    const seed = hashString(`${q.id}:${sub.normalizedWord}`);
-    const simulatedGroupCount = 1 + (seed % 18);
-    const scored = calculateRarityScore(simulatedGroupCount, validTotal, true);
-    return {
-      questionId: q.id,
-      prompt: q.prompt,
-      rawWord: sub.rawWord,
-      normalizedWord: sub.normalizedWord,
-      isValid: true,
-      groupCount: simulatedGroupCount,
-      validTotal,
-      points: scored.points,
-      rarityTier: scored.tier,
-    };
+  }
+
+  const results: QuestionResult[] = challenge.questions.map((q) => {
+    const existing = current.results?.find((r) => r.questionId === q.id);
+    if (existing) return existing;
+    const sub = current.submissions[q.id];
+    return evaluateInstantAnswer(q, sub?.rawWord ?? '', sub?.normalizedWord ?? '');
   });
 
   current.status = 'finished';
@@ -290,7 +511,6 @@ export async function finishSession(challenge: ChallengeDetail): Promise<Challen
   sessions[challenge.instanceId] = current;
   writeJson(SESSIONS_KEY, sessions);
 
-  // Update Daily General streak locally
   if (challenge.type === 'daily_general') {
     const profile = readJson<UserProfile | null>(PROFILE_KEY, null);
     if (profile) {

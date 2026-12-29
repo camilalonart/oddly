@@ -1,5 +1,4 @@
-import type { Translations } from '../i18n/translations';
-import type { ChallengeSession, Locale } from '../types/game';
+import type { ChallengeSession, Locale, QuestionResult } from '../types/game';
 
 const DEFAULT_PUBLIC_URL = 'https://www.camilalonart.com/games/oddly/';
 
@@ -8,33 +7,82 @@ export function getPublicShareUrl(): string {
   return configured && configured.startsWith('http') ? configured : DEFAULT_PUBLIC_URL;
 }
 
-export function buildShareText(session: ChallengeSession, locale: Locale, t: Translations): string {
-  const header = t.share.whatsappHeader(session.challengeTitle[locale], session.editionDate);
-  const scoreLine =
-    session.scoringStatus === 'pending' || typeof session.totalScore !== 'number'
-      ? t.share.pendingLine
-      : t.share.scoreLine(session.totalScore, 1000, session.scoringStatus === 'provisional');
+export interface RarityBreakdownCounts {
+  rare: number;
+  uncommon: number;
+  mid: number;
+  common: number;
+  invalid: number;
+}
 
-  const dots =
+export function countRarityTiers(results: QuestionResult[] = []): RarityBreakdownCounts {
+  return results.reduce<RarityBreakdownCounts>(
+    (acc, r) => {
+      acc[r.rarityTier] = (acc[r.rarityTier] ?? 0) + 1;
+      return acc;
+    },
+    { rare: 0, uncommon: 0, mid: 0, common: 0, invalid: 0 }
+  );
+}
+
+const TIER_EMOJI: Record<QuestionResult['rarityTier'], string> = {
+  rare: '💎',
+  uncommon: '✨',
+  mid: '🍃',
+  common: '☁️',
+  invalid: '🪨',
+};
+
+/**
+ * Clean, super readable, emoji-rich WhatsApp & Web Share text with score, altitude, and rarity counts.
+ */
+export function buildShareText(session: ChallengeSession, locale: Locale): string {
+  const title = session.challengeTitle[locale];
+  const datePart = session.editionDate ? ` (${session.editionDate})` : '';
+  const score =
+    typeof session.totalScore === 'number'
+      ? session.totalScore
+      : (session.results ?? []).reduce((sum, r) => sum + r.points, 0);
+  const altitude = score * 10;
+  const counts = countRarityTiers(session.results);
+
+  const emojiRow =
     session.results && session.results.length > 0
-      ? session.results
-          .map((r) =>
-            r.rarityTier === 'rare'
-              ? '◆'
-              : r.rarityTier === 'uncommon'
-                ? '●'
-                : r.rarityTier === 'mid'
-                  ? '◐'
-                  : r.rarityTier === 'common'
-                    ? '○'
-                    : '×'
-          )
-          .join(' ')
+      ? session.results.map((r) => TIER_EMOJI[r.rarityTier]).join('')
       : '';
 
-  const lines = [header, scoreLine];
-  if (dots) lines.push(dots);
-  lines.push(`${t.share.ctaLine} ${getPublicShareUrl()}`);
+  if (locale === 'es') {
+    const lines = [
+      `🎈 *Oddly* — ${title}${datePart}`,
+      `🏆 *${score} / 1000 pts* · ☁️ ${altitude.toLocaleString()}m`,
+      '',
+    ];
+    if (emojiRow) lines.push(emojiRow, '');
+    lines.push(
+      `💎 Joyas raras: ${counts.rare}`,
+      `✨ Poco comunes: ${counts.uncommon}`,
+      `🍃 Sólidas: ${counts.mid}`,
+      `☁️ Comunes: ${counts.common}`
+    );
+    if (counts.invalid > 0) lines.push(`🪨 Saltadas/inválidas: ${counts.invalid}`);
+    lines.push('', `¿Qué tan alto llegas tú?`, getPublicShareUrl());
+    return lines.join('\n');
+  }
+
+  const lines = [
+    `🎈 *Oddly* — ${title}${datePart}`,
+    `🏆 *${score} / 1000 pts* · ☁️ ${altitude.toLocaleString()}m`,
+    '',
+  ];
+  if (emojiRow) lines.push(emojiRow, '');
+  lines.push(
+    `💎 Odd Gems: ${counts.rare}`,
+    `✨ Uncommon: ${counts.uncommon}`,
+    `🍃 Solid: ${counts.mid}`,
+    `☁️ Common: ${counts.common}`
+  );
+  if (counts.invalid > 0) lines.push(`🪨 Skipped/invalid: ${counts.invalid}`);
+  lines.push('', `How high can you climb?`, getPublicShareUrl());
   return lines.join('\n');
 }
 
