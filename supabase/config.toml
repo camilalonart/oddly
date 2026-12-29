@@ -1,0 +1,14 @@
+project_id = "oddly"
+
+[api]
+enabled = true
+schemas = ["public"]
+max_rows = 100
+
+[auth]
+enable_anonymous_sign_ins = true
+site_url = "https://www.camilalonart.com/games/oddly/"
+additional_redirect_urls = [
+  "https://camilalonart.com/games/oddly/",
+  "http://localhost:5173/games/oddly/"
+]

@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Environment files (never commit real values)
+.env
+.env.local
+.env.*.local
+.env.production
+
+# Private editorial validation data (NEVER commit to public repo)
+private-editorial/
+*.secret.*
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
+*.log
+coverage/
+playwright-report/
+test-results/

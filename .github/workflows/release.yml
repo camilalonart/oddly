@@ -1,0 +1,37 @@
+name: Build & Publish Oddly Release Bundle
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
+      VITE_PUBLIC_SITE_URL: https://www.camilalonart.com/games/oddly/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci
+      - run: npm run check:all
+      - name: Package static bundle with SHA-256
+        run: |
+          tar -czf oddly-dist.tar.gz -C dist .
+          sha256sum oddly-dist.tar.gz > oddly-dist.tar.gz.sha256
+      - name: Publish Release Asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            oddly-dist.tar.gz
+            oddly-dist.tar.gz.sha256
